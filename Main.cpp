@@ -1551,37 +1551,37 @@ void __fastcall TMmttyWd::OpenClosePTT(void)
 		pComm = new CComm(TRUE);
 
         //AA6YQ 1.66 enable use of 2-digit com ports per http://support.microsoft.com/kb/115831/EN-US/
-        char *ComPort = new char[33];
+        AnsiString ComPort;
 
 		if(!strncmp(sys.m_TxRxName.c_str(), "COM", 3) ){  //strncmp returns 0 if match
             //AA6YQ 1.66 but only if we're opening a COM port
-            StrCopy(ComPort,"\\\\.\\");
-            StrCat(ComPort,sys.m_TxRxName.c_str());
+            ComPort = "\\\\.\\";
+            ComPort += sys.m_TxRxName.c_str();
         }
         else {
             //AA6YQ 1.66 as opposed to, say, EXTFSK
-            StrCopy(ComPort,sys.m_TxRxName.c_str());
+            ComPort = sys.m_TxRxName.c_str();
         }
 
 		if( sys.m_TxPort && !strncmp(sys.m_TxRxName.c_str(), "COM", 3) ){
-                if( pComm->Open(ComPort, sys.m_TxRxInv, NULL) ){
+                if( pComm->Open(ComPort.c_str(), sys.m_TxRxInv, NULL) ){
 				pComm->SetTXRX(0);
             	pComm->Close();
             }
         }
 
-		if( pComm->Open(ComPort, sys.m_TxRxInv, sys.m_TxPort ? &cm : NULL) ){
+		if( pComm->Open(ComPort.c_str(), sys.m_TxRxInv, sys.m_TxPort ? &cm : NULL) ){
 			pComm->pMod = &pSound->FSKMOD;
 			pComm->EnbTX(SBTX->Down);
-			if( sys.m_TxPort ) pComm->Resume();		// Txd送信タスクを動作させる
+			if( sys.m_TxPort ) if( !pComm->Started ) pComm->Start();		// Txd送信タスクを動作させる
 		}
 		else {
 			if( sys.m_TxPort && (cm.BitLen == 5) && (cm.Stop == TWOSTOPBITS) ){
 				cm.Stop = ONE5STOPBITS;		// set 1.5bits
-				if( pComm->Open(ComPort, sys.m_TxRxInv, &cm) == TRUE ){
+				if( pComm->Open(ComPort.c_str(), sys.m_TxRxInv, &cm) == TRUE ){
 					pComm->pMod = &pSound->FSKMOD;
 					pComm->EnbTX(SBTX->Down);
-					pComm->Resume();				// Txd送信タスクを動作させる
+					if( !pComm->Started ) pComm->Start();				// Txd送信タスクを動作させる
 					goto _noerr;
 				}
 			}
@@ -3383,7 +3383,7 @@ void __fastcall TMmttyWd::FormPaint(TObject *Sender)
 		UpdateTextData();
 		if( Log.m_sd.btime ) SBQSO->Down = TRUE;
 		OpenCloseCom();
-		pSound->Resume();
+		if( !pSound->Started ) pSound->Start();
 		m_DisEvent = 0;
 		if( Remote ){
 			::PostMessage(APP_HANDLE, MSG_MMTTY, TXM_THREAD, ::GetCurrentThreadId());
@@ -9090,7 +9090,7 @@ void __fastcall TMmttyWd::ReadProfile(int n, LPCSTR pName)
     }
 	pAA6YQ->Create();
 
-	pSound->Resume();
+	if( !pSound->Started ) pSound->Start();
 	delete pIniFile;
 	if( Remote ) PostApp(TXM_PROFILE, 0x00000000 + n);
 	COMM.change = 1;

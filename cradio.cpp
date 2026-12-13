@@ -247,11 +247,11 @@ BOOL CCradio::Open(CRADIOPARA *cp, HWND hwnd, UINT uMsg, UINT nID)
 	}
 
     //AA6YQ 1.66 enable use of 2-digit com ports per http://support.microsoft.com/kb/115831/EN-US/
-    char *ComPort = new char[33];
-    StrCopy(ComPort,"\\\\.\\");
-    StrCat(ComPort,cp->StrPort);
+    AnsiString ComPort;
+    ComPort = "\\\\.\\";
+    ComPort += cp->StrPort;
 
-	m_fHnd = ::CreateFile(ComPort, GENERIC_READ | GENERIC_WRITE,
+	m_fHnd = ::CreateFile(ComPort.c_str(), GENERIC_READ | GENERIC_WRITE,
 						0, NULL,
 						OPEN_EXISTING,
 						FILE_ATTRIBUTE_NORMAL,
@@ -269,7 +269,7 @@ _mmr:;
 		if( m_pRadio->Open(cp->StrPort) ){
 			m_CreateON = TRUE;
 			Priority = tpLower;
-			Resume();			// スレッドの実行
+			if( !Started ) Start();			// スレッドの実行
 			return TRUE;
 		}
 		else {
@@ -331,7 +331,7 @@ _mmr:;
 	}
 	m_CreateON = TRUE;
 	Priority = tpLower;
-	Resume();			// スレッドの実行
+	if( !Started ) Start();			// スレッドの実行
 	return TRUE;
 }
 /*#$%

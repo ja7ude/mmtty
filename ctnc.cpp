@@ -241,7 +241,7 @@ _mmt:;
 		if( m_pMMT->Open(cp->StrPort, m_wHnd, m_ID) ){
 			m_CreateON = TRUE;
 			Priority = tpLower;
-			Resume();			// スレッドの実行
+			if( !Started ) Start();			// スレッドの実行
 			return TRUE;
 		}
 		else {
@@ -308,7 +308,7 @@ _mmt:;
 	}
 	m_CreateON = TRUE;
 	Priority = tpLower;
-	Resume();		// スレッドの実行
+	if( !Started ) Start();		// スレッドの実行
 	return TRUE;
 }
 /*#$%
