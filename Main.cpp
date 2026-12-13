@@ -140,6 +140,9 @@ __fastcall TMmttyWd::TMmttyWd(TComponent* Owner)
 	::VirtualLock(this, sizeof(TMmttyWd));
 	::VirtualLock(&sys, sizeof(sys));
 
+	m_CurProfileNo = 1026;
+	m_CurProfileName = "Startup";
+
 	pSound = NULL;
 	pAndyMenu = NULL;
 	pTnc = NULL;
@@ -509,6 +512,10 @@ __fastcall TMmttyWd::TMmttyWd(TComponent* Owner)
 	LogLink.SetHandle(Handle, CM_CMML);
 
 	ReadSampFreq();
+	m_BaseCaption = Caption;
+	m_CurProfileNo = 1026;
+	m_CurProfileName = "Startup";
+	UpdateTitleCaption();
 	pSound = new TSound(TRUE);
 	WriteProfile(1025, "Default", TRUE);				// デフォルトパラメータの記憶
 	ReadRegister();
@@ -699,7 +706,8 @@ void __fastcall TMmttyWd::UpdateComarray(void)
 	if( pMap == NULL ) return;
 
 	if( pMap->title[0] ){
-		Caption = pMap->title;
+		m_BaseCaption = pMap->title;
+		UpdateTitleCaption();
 	}
 	if( pMap->comName[0] ){
 		sys.m_TxRxName = pMap->comName;
@@ -785,7 +793,8 @@ void __fastcall TMmttyWd::UpdateRemort(void)
 		}
 
 		Application->OnMessage = OnMSG;
-		Caption = (Remote >= 2) ? "RTTY Indicator":"RTTY Control panel";
+		m_BaseCaption = (Remote >= 2) ? "RTTY Indicator":"RTTY Control panel";
+		UpdateTitleCaption();
 		m_RemoteTimer = m_cRemoteTimeout;		// Changed 50 to 100 by JE3HHT on Sep.2010
 		FirstFileMapping();
 		OnKeyDown = NULL;
@@ -1409,7 +1418,7 @@ void __fastcall TMmttyWd::UpdateTitle(void)
 		sprintf(bbf, " [Link to %s]", LogLink.GetSessionName());
 		strcat(bf, bbf);
 	}
-	Caption = bf;
+	Caption = AnsiString(bf) + "  [" + m_CurProfileName + "]";
 	UpdateCallsign();
 }
 //---------------------------------------------------------------------------
@@ -8895,6 +8904,17 @@ TMenuItem *__fastcall TMmttyWd::GetKES(int n)
 	return __KES[n];
 }
 //---------------------------------------------------------------------------
+void __fastcall TMmttyWd::UpdateTitleCaption(void)
+{
+	if( !Remote ){
+		UpdateTitle();
+		return;
+	}
+	AnsiString base = m_BaseCaption;
+	if( base.IsEmpty() ) base = "MMTTY";
+	Caption = base + "  [" + m_CurProfileName + "]";
+}
+//---------------------------------------------------------------------------
 void __fastcall TMmttyWd::UpdateProfile(void)
 {
 	int i;
@@ -8904,6 +8924,10 @@ void __fastcall TMmttyWd::UpdateProfile(void)
 		GetKES(i)->Caption = p->Caption;
 		GetKDS(i)->Enabled = p->Enabled;
 		SetProMenuName(i, AnsiString(p->Caption).c_str());	//JA7UDE -428
+	}
+	if( (m_CurProfileNo >= 0) && (m_CurProfileNo < 8) ){
+		m_CurProfileName = StringReplace(GetKS(m_CurProfileNo)->Caption, "&", "", TReplaceFlags() << rfReplaceAll);
+		UpdateTitleCaption();
 	}
 }
 //---------------------------------------------------------------------------
@@ -9091,6 +9115,25 @@ void __fastcall TMmttyWd::ReadProfile(int n, LPCSTR pName)
 	pAA6YQ->Create();
 
 	pSound->UnlockDSP();
+	m_CurProfileNo = n;
+	if( (n >= 0) && (n < 8) ){
+		m_CurProfileName = StringReplace(GetKS(n)->Caption, "&", "", TReplaceFlags() << rfReplaceAll);
+	}
+	else if( n == 1024 ){
+		m_CurProfileName = ExtractFileName(AnsiString(pName));
+	}
+	else if( n == 1025 ){
+		m_CurProfileName = "Default";
+	}
+	else if( n == 1026 ){
+		m_CurProfileName = "Startup";
+	}
+	for( int i = 0; i < 8; i++ ){
+		GetKS(i)->Checked = (i == n);
+	}
+	KSDEF->Checked = (n == 1025);
+	KSRET->Checked = (n == 1026);
+	UpdateTitleCaption();
 	delete pIniFile;
 	if( Remote ) PostApp(TXM_PROFILE, 0x00000000 + n);
 	COMM.change = 1;

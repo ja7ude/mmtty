@@ -773,6 +773,9 @@ private:	// ユーザー宣言
 	int		m_RemoteDelay;
 
 	int		m_OptionDialog;
+	AnsiString	m_BaseCaption;
+	AnsiString	m_CurProfileName;
+	int		m_CurProfileNo;
     HWND	m_hOptionWnd;
 
 	AnsiString	m_NowStr;
@@ -798,6 +801,7 @@ private:	// ユーザー宣言
 	TMenuItem *__fastcall GetKDS(int n);
 	TMenuItem *__fastcall GetKES(int n);
 	void __fastcall UpdateProfile(void);
+	void __fastcall UpdateTitleCaption(void);
 	void __fastcall ReadProfileList(void);
 	void __fastcall ReadProfile(int n, LPCSTR pName);
 	void __fastcall WriteProfile(int n);
