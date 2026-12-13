@@ -8955,7 +8955,7 @@ void __fastcall TMmttyWd::ReadProfile(int n, LPCSTR pName)
 	char	key[32];
 	sprintf(key, "Define%d", n);
 
-	pSound->Suspend();
+	pSound->LockDSP();
 
 	sys.m_FixShift = pIniFile->ReadInteger(key, "AFCFixShift", sys.m_FixShift);
 	sys.m_AFC = pIniFile->ReadInteger(key, "AFC", sys.m_AFC);
@@ -9090,7 +9090,7 @@ void __fastcall TMmttyWd::ReadProfile(int n, LPCSTR pName)
     }
 	pAA6YQ->Create();
 
-	if( !pSound->Started ) pSound->Start();
+	pSound->UnlockDSP();
 	delete pIniFile;
 	if( Remote ) PostApp(TXM_PROFILE, 0x00000000 + n);
 	COMM.change = 1;

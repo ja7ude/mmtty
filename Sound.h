@@ -22,6 +22,7 @@
 #define FilterH
 //---------------------------------------------------------------------------
 #include <Classes.hpp>
+#include <SyncObjs.hpp>
 
 #include "Wave.h"
 #include "fft.h"
@@ -61,6 +62,8 @@ private:
 
 	BOOL			m_Stop;
 	WAVEFORMATEX	m_WFX;
+	TCriticalSection *m_pDspCS;
+	WAVEFORMATEX __fastcall GetWFX(void);
 
 	int		m_FFTMax;
 	int	    m_FFTSumMax;
@@ -95,6 +98,8 @@ public:
 	void __fastcall TimingWait(void);
 
 	void __fastcall InitSound(void);
+	void __fastcall LockDSP(void);
+	void __fastcall UnlockDSP(void);
 	double __fastcall GetScreenFreq(int x, int XW, int XRD);
 	int __fastcall DrawFFT(Graphics::TBitmap *pBitmap, int sw, int XRD);
 	int __fastcall DrawFFTWater(Graphics::TBitmap *pBitmap, int sw, int XRD);

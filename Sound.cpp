@@ -45,6 +45,7 @@ WAVEOUTCAPS OutCaps;
 __fastcall TSound::TSound(bool CreateSuspended)
 	: TThread(CreateSuspended)
 {
+	m_pDspCS = new TCriticalSection();
 	::VirtualLock(this, sizeof(TSound));
 
 	if( SampType == 2 ){
@@ -91,11 +92,31 @@ __fastcall TSound::TSound(bool CreateSuspended)
 
 __fastcall TSound::~TSound()
 {
+	delete m_pDspCS;
 	::VirtualUnlock(this, sizeof(TSound));
+}
+
+void __fastcall TSound::LockDSP(void)
+{
+	m_pDspCS->Acquire();
+}
+
+void __fastcall TSound::UnlockDSP(void)
+{
+	m_pDspCS->Release();
+}
+
+WAVEFORMATEX __fastcall TSound::GetWFX(void)
+{
+	m_pDspCS->Acquire();
+	WAVEFORMATEX wfx = m_WFX;
+	m_pDspCS->Release();
+	return wfx;
 }
 
 void __fastcall TSound::InitWFX(void)
 {
+	m_pDspCS->Acquire();
 	m_WFX.wFormatTag = WAVE_FORMAT_PCM;
 	m_WFX.nChannels = WORD(sys.m_SoundStereo ? 2 : 1);
 	m_WFX.wBitsPerSample = 16;
@@ -104,18 +125,23 @@ void __fastcall TSound::InitWFX(void)
 	m_WFX.nAvgBytesPerSec = m_WFX.nBlockAlign * m_WFX.nSamplesPerSec;
 	m_WFX.cbSize = 0;
 	Wave.m_SoundStereo = sys.m_SoundStereo;
+	m_pDspCS->Release();
 }
 
 void __fastcall TSound::CalcBPF(void)
 {
+	m_pDspCS->Acquire();
 	MakeFilter(HBPF, m_bpftap, ffBPF, SampFreq, FSKDEM.GetMarkFreq() - m_bpffw, FSKDEM.GetSpaceFreq() + m_bpffw, 60, 1.0);
 	m_lms.SetWindow(FSKDEM.GetMarkFreq(), FSKDEM.GetSpaceFreq());
+	m_pDspCS->Release();
 }
 
 void __fastcall TSound::CalcBPF(double fl, double fh, double fw)
 {
+	m_pDspCS->Acquire();
 	MakeFilter(HBPF, m_bpftap, ffBPF, SampFreq, fl - fw, fh + fw, 60, 1.0);
 	m_lms.SetWindow(fl, fh);
+	m_pDspCS->Release();
 }
 
 void __fastcall TSound::Stop(void)
@@ -146,11 +172,11 @@ void __fastcall TSound::WaitStop(void)
 
 void __fastcall TSound::InitSound(void)
 {
-	Suspend();
+	LockDSP();
 	FSKMOD.SetSampFreq(SampFreq + sys.m_TxOffset);
 	InitWFX();
 	m_ReqFifoSize = TRUE;
-	Resume();
+	UnlockDSP();
 }
 //---------------------------------------------------------------------------
 void __fastcall TSound::ErrorMsg(void)
@@ -176,13 +202,14 @@ BOOL __fastcall TSound::ReInitSound(void)
 	else {
 		m_Err++;
 	}
+	WAVEFORMATEX wfx = GetWFX();
 	if( m_Tx || (m_playmode == 1) ){
 		if( (sys.m_TxPort != txTXDOnly) || (m_playmode == 1) ){
-			if( Wave.OutOpen(&m_WFX, m_IDOutDevice, m_BuffSize) ) return TRUE;    //AA6YQ 1.66
+			if( Wave.OutOpen(&wfx, m_IDOutDevice, m_BuffSize) ) return TRUE;    //AA6YQ 1.66
 		}
 	}
 	else {
-		if( Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) ) return TRUE;
+		if( Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) ) return TRUE;
 	}
     return FALSE;
 }
@@ -201,11 +228,12 @@ int __fastcall TSound::UpdateFifoSize(void)
     m_IDDevice = sys.m_SoundDevice;
     m_IDOutDevice = sys.m_SoundOutDevice;   //AA6YQ 1.66
     Wave.UpdateDevice(m_IDDevice);
+    WAVEFORMATEX wfx = GetWFX();
     if( fi ){
-        if( !Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) ) r = FALSE;
+        if( !Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) ) r = FALSE;
     }
     if( fo ){
-        if( !Wave.OutOpen(&m_WFX, m_IDOutDevice, m_BuffSize) ) r = FALSE;  //AA6YQ 1.66
+        if( !Wave.OutOpen(&wfx, m_IDOutDevice, m_BuffSize) ) r = FALSE;  //AA6YQ 1.66
     }
 	TaskPriority();
 	m_ReqFifoSize = 0;
@@ -244,6 +272,7 @@ void __fastcall TSound::Execute()
 	double *lp;
 	int i;
 	int Len;
+	WAVEFORMATEX wfx;
 
 	m_Stop = FALSE;
 	memset(Buff, 0, sizeof(Buff));
@@ -256,13 +285,14 @@ void __fastcall TSound::Execute()
     Wave.UpdateDevice(m_IDDevice);
 _init:;
 	Wave.InClose();
-	if( Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) != TRUE ){
+	wfx = GetWFX();
+	if( Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) != TRUE ){
 		int timeout = Wave.GetTimeout() / 200;
 		for( int i = 0; i < timeout; i++ ){
 			::Sleep(200);
 			if( Terminated == TRUE ) goto _ex;
 			if( UpdateFifoSize() == 2 ) goto _init;
-			if( Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) == TRUE ) break;
+			if( Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) == TRUE ) break;
 		}
 		if( Wave.IsInOpen() != TRUE ){
 			if( timeout ) ErrorMsg();
@@ -276,7 +306,7 @@ _init:;
 					Count = 3000/50;
 					if( UpdateFifoSize() == 2 ) goto _init;
 					m_Tx = m_ReqTx;
-					if( Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) == TRUE ) break;
+					if( Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) == TRUE ) break;
 				}
                 Count--;
 			}
@@ -295,6 +325,7 @@ _init:;
 		}
 		if( m_playmode && (!m_Tx || (m_playmode != 1))) WaveFile.ReadWrite(Buff, m_BuffSize);
 		if( Terminated == TRUE ) break;
+		LockDSP();
 		if( m_Test && !m_Tx ){
 			for( i = 0, lp = Buff; i < Len; i++, lp++ ){
 				if( m_Test ) *lp += FSKMOD.Do(1);
@@ -310,15 +341,19 @@ _init:;
 				}
 			}
 		}
+		UnlockDSP();
 		if( m_FFTSW ) fftIN.CollectFFT(Buff, Len);
+		LockDSP();
 		if( !m_Tx || sys.m_echo ){
 			for( i = 0, lp = Buff; i < Len; i++, lp++ ){
 				FSKDEM.Do(*lp);
 			}
 		}
+		UnlockDSP();
 _skip1:;
 		if( m_Tx ){
 			if( (sys.m_echo == 2) && Wave.IsInBufCritical() && Wave.IsInOpen() ) goto _skip2;
+			LockDSP();
 			for( i = 0, lp = Buff; i < Len; i++, lp++ ){
 				*lp = FSKMOD.Do(sys.m_echo);
 				if( (m_ReqTx != m_Tx) && !m_ReqTx && (!FSKMOD.GetMode()) ){
@@ -326,6 +361,7 @@ _skip1:;
 					break;
 				}
 			}
+			UnlockDSP();
 			if( (sys.m_TxPort == txTXDOnly) && !Wave.IsInOpen() && (m_ReqTx == m_Tx)){
 				if( FSKCount1 <= FSKCount2 ){
 					::Sleep(Len * 1000 / SampFreq);
@@ -354,7 +390,8 @@ _skip2:;
 				fftIN.ClearBuf();
 				if( !Wave.IsInOpen() ){
 					Wave.m_InFifoSize = sys.m_SoundFifoRX;
-					Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize);
+					WAVEFORMATEX wfx = GetWFX();
+					Wave.InOpen(&wfx, m_IDDevice, m_BuffSize);
 					FSKDEM.m_OverFlow = 0;
 					FSKDEM.ClearMode();
 				}
@@ -372,7 +409,8 @@ _skip2:;
 				if((sys.m_TxPort != txTXDOnly) && (m_playmode != 1) ){
 					Wave.m_OutFifoSize = sys.m_SoundFifoTX;
                     m_IDOutDevice = sys.m_SoundOutDevice;   //AA6YQ 1.66
-					Wave.OutOpen(&m_WFX, m_IDOutDevice, m_BuffSize);     //AA6YQ 1.66
+					WAVEFORMATEX wfx = GetWFX();
+					Wave.OutOpen(&wfx, m_IDOutDevice, m_BuffSize);     //AA6YQ 1.66
 					if( sys.m_echo == 2 ){
 						memset(Buff, 0, sizeof(Buff));
 						for( i = 0; (i < 4) && !Wave.IsOutBufFull(); i++ ){
@@ -398,13 +436,15 @@ _skip2:;
 				Wave.InClose();
 				Wave.m_OutFifoSize = sys.m_SoundFifoTX;
                 m_IDOutDevice = sys.m_SoundOutDevice;   //AA6YQ 1.66
-				Wave.OutOpen(&m_WFX, m_IDOutDevice, m_BuffSize);      //AA6YQ 1.66
+				WAVEFORMATEX wfx = GetWFX();
+				Wave.OutOpen(&wfx, m_IDOutDevice, m_BuffSize);      //AA6YQ 1.66
 				FSKDEM.m_OverFlow = 0;
 			}
 			else if( m_playmode == 1 ){
 				Wave.OutClose();
 				Wave.m_InFifoSize = sys.m_SoundFifoRX;
-				Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize);
+				WAVEFORMATEX wfx = GetWFX();
+				Wave.InOpen(&wfx, m_IDDevice, m_BuffSize);
 				FSKDEM.m_OverFlow = 0;
 			}
 			m_playmode = WaveFile.m_mode;
@@ -413,7 +453,9 @@ _skip2:;
 			JobSuspend();
 		}
         if( m_ReqSpeedTest ){
+			LockDSP();
 			JobSpeedTest();
+			UnlockDSP();
         }
 	}
 _ex:;
@@ -440,8 +482,9 @@ void __fastcall TSound::JobSuspend(void)
 		Sleep(100);
         Wave.PumpMessages();
 		if( !m_susp ){
+			WAVEFORMATEX wfx = GetWFX();
 			for( int i = 0; i < 5; i++ ){
-				if( Wave.InOpen(&m_WFX, m_IDDevice, m_BuffSize) == TRUE ) break;
+				if( Wave.InOpen(&wfx, m_IDDevice, m_BuffSize) == TRUE ) break;
 				::Sleep(100);
                 Wave.PumpMessages();
 			}
@@ -645,13 +688,13 @@ int __fastcall TSound::DoAFC(void)
 				sfq = double(int(sfq+0.5));
 				if( mfq < MARKL ) mfq = MARKL;
 				if( sfq > SPACEH ) sfq = SPACEH;
-				Suspend();
+				LockDSP();
 				FSKDEM.AFCMarkFreq(mfq);
 				FSKDEM.AFCSpaceFreq(sfq);
 				if( m_bpfafc && (FSKDEM.GetAFCMarkFreq() == mfq) && (FSKDEM.GetAFCSpaceFreq() == sfq) ){
 					CalcBPF();
 				}
-				Resume();
+				UnlockDSP();
 				return 1;
 			}
 			break;
@@ -676,13 +719,13 @@ _fixed:;
 					if( mfq < MARKL ) mfq = MARKL;
 					if( (mfq + sft) > SPACEH ) mfq = SPACEH - sft;
 					sfq = mfq + sft;
-					Suspend();
+					LockDSP();
 					FSKDEM.AFCMarkFreq(mfq);
 					FSKDEM.AFCSpaceFreq(sfq);
 					if( m_bpfafc && (FSKDEM.GetAFCMarkFreq() == mfq) && (FSKDEM.GetAFCSpaceFreq() == sfq) ){
 						CalcBPF();
 					}
-					Resume();
+					UnlockDSP();
 					return 1;
 				}
 			}
@@ -714,13 +757,13 @@ _fixed:;
 				sfq = double(int(sfq+0.5));
 				if( mfq < MARKL ) mfq = MARKL;
 				if( sfq > SPACEH ) sfq = SPACEH;
-				Suspend();
+				LockDSP();
 				FSKDEM.AFCMarkFreq(mfq);
 				FSKDEM.AFCSpaceFreq(sfq);
 				if( m_bpfafc && (FSKDEM.GetAFCMarkFreq() == mfq) && (FSKDEM.GetAFCSpaceFreq() == sfq) ){
 					CalcBPF();
 				}
-				Resume();
+				UnlockDSP();
 				return 1;
 			}
 			break;
@@ -756,13 +799,13 @@ _fixed:;
 				sfq = double(int(nsfq+0.5));
 				if( mfq < MARKL ) mfq = MARKL;
 				if( sfq > SPACEH ) sfq = SPACEH;
-				Suspend();
+				LockDSP();
 				FSKDEM.AFCMarkFreq(mfq);
 				FSKDEM.AFCSpaceFreq(sfq);
 				if( m_bpfafc && (FSKDEM.GetAFCMarkFreq() == mfq) && (FSKDEM.GetAFCSpaceFreq() == sfq) ){
 					CalcBPF();
 				}
-				Resume();
+				UnlockDSP();
 				return 1;
 			}
 			break;
