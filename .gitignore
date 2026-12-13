@@ -1,21 +1,70 @@
-# Compiled Object files
+# --- ビルド出力フォルダ ---
+Debug_Build/
+Release_Build/
+Win32/
+Win64/
+Win64x/
+
+# --- コンパイラ・リンカ生成物 ---
+*.obj
+*.pch
+*.pch.*
+*.ilc
+*.ild
+*.ilf
+*.ils
+*.drc
+*.map
+*.tds
+*.csm
+*.#*
+*.exe
+# 注: mmtty.exe は「参照用」に追跡中（git log: Added mmtty.exe for reference）。
+# 上の *.exe は新規の exe を拾わないためのもので、追跡中のファイルには影響しない。
+# 追跡をやめる場合は: git rm --cached mmtty.exe
+
+# --- リソース生成物 ---
+# ルートの mmtty.res / my.res は追跡中のため対象外（ビルド出力側はフォルダごと無視済み）
+# 重複リソース警告（ilink32）を消すには、プロジェクトから古い .res を外すのが本筋
+
+# --- IDE個人設定・キャッシュ ---
+*.local
+*.identcache
+*.stat
+*.tvsconfig
+*.dsk
+*.dmt
+__history/
+__recovery/
+# 注: mmtty.cbproj.local が追跡中。外す場合は: git rm --cached mmtty.cbproj.local
+
+# --- バックアップ・一時ファイル ---
+*.~*
+*.bak
+*.tmp
+_BAK.*
+
+# --- 実行時データ（MMTTYが生成するもの） ---
+Mmtty.ini
+UserPara.ini
+TEMP.MDT
+*.MDT
+# 注: .MDT と _BAK.MDT が追跡中（ログデータ）。外す場合は:
+#   git rm --cached .MDT _BAK.MDT
+# 言語ファイル "Mmtty English.ini" / "Mmtty Japanese.ini" は配布物なので無視しない
+
+# --- OS・その他 ---
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- 汎用（他環境でビルドした場合の保険） ---
 *.slo
 *.lo
 *.o
-
-# Compiled Dynamic libraries
 *.so
 *.dylib
-
-# Compiled Static libraries
 *.lai
 *.la
 *.a
 
-# C++Builder generated files
-Mmtty.ini
-mmtty.map
-Debug_Build/*
-TEMP.MDT
-UserPara.ini
-mmtty.tds
